@@ -1,0 +1,256 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Interactive Network Visualization</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f8f9fa;
+        }
+        #chart {
+            width: 100vw;
+            height: 100vh;
+        }
+        .controls {
+            height: 50px;
+            background: #333;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 0 20px;
+        }
+        .controls button {
+            background: #555;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 14px;
+            transition: background-color 0.2s;
+        }
+        .controls button:hover {
+            background: #666;
+        }
+        .tooltip {
+            position: absolute;
+            background: white;
+            border: 1px solid #ddd;
+            padding: 12px;
+            border-radius: 6px;
+            pointer-events: none;
+            font-size: 14px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            max-width: 300px;
+            z-index: 1000;
+        }
+        .search-container {
+            position: absolute;
+            top: 60px;
+            left: 20px;
+            z-index: 100;
+            background: white;
+            padding: 12px;
+            border-radius: 6px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .search-container input {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 200px;
+            font-size: 14px;
+        }
+        .year-filter {
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            z-index: 100;
+            background: white;
+            padding: 12px;
+            border-radius: 6px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .year-filter select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 120px;
+            font-size: 14px;
+        }
+        .legend {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 6px;
+            border: 1px solid #ddd;
+            max-height: 300px;
+            overflow-y: auto;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            font-size: 14px;
+        }
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            border-radius: 50%;
+        }
+        .node {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .node:hover {
+            stroke: #000;
+            stroke-width: 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <button onclick="sortNodes('Year')">Sort by Year</button>
+        <button onclick="sortNodes('Category')">Sort by Category</button>
+        <button onclick="resetLayout()">Reset Layout</button>
+    </div>
+    <div id="chart"></div>
+    <div class="tooltip" id="tooltip" style="opacity: 0;"></div>
+    <div class="legend"></div>
+
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script>
+        const data = [{"Year": 2024, "Category": "Career", "Works at/with": "국민대학교", "Title": "겸임교수", "URL": NaN}, {"Year": 2024, "Category": "Research", "Works at/with": "서울대학교", "Title": "멀티스페이스 환경에서의 확장조형 연구", "URL": NaN}, {"Year": 2024, "Category": "Research", "Works at/with": "서울대학교", "Title": "첨단융합인재 육성을 위한 예술핵심역량 기반 교육혁신 전략 연구", "URL": NaN}, {"Year": 2024, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간디자인론II", "URL": "https://docs.google.com/document/d/1JyBOXPngvWYe-2gc03rjWjMiDQMc8ozYOMf5I1TVGjo/edit?usp=sharing"}, {"Year": 2024, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간디자인 스튜디오III", "URL": NaN}, {"Year": 2024, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간과미디어I", "URL": "https://docs.google.com/document/d/1YbiZc0MgJ06VNAlAgxx0isiGGywCXhjhO8wCpn8DxuU/edit?usp=sharing"}, {"Year": 2024, "Category": "Lecture", "Works at/with": "거꾸로캠퍼스", "Title": "거꾸로 캠퍼스 디자인랩 & 디자인 만나기", "URL": "https://docs.google.com/document/d/1WqKxOYAPneC3MRtonj-KmVaso8wIPN7--wZWCFRw9ds/edit?usp=sharing"}, {"Year": 2024, "Category": "Workshop", "Works at/with": "거꾸로캠퍼스", "Title": "거꾸로 캠퍼스 해커톤", "URL": "https://docs.google.com/document/d/1ZH_B-WNPDL5sMVU_JA3Jd5ylKhIklb-xskA_DhkId5E/edit?usp=sharing"}, {"Year": 2024, "Category": "Graphic Design", "Works at/with": "여주세종문화관광재단", "Title": "여주 도자기 축제 브랜딩", "URL": "https://www.instagram.com/yeojuceramicfestival"}, {"Year": 2024, "Category": "Lecture", "Works at/with": "이화여자대학교 문화예술교육원", "Title": "작업자와 교육자, 디자이너의 어딘가", "URL": NaN}, {"Year": 2024, "Category": "Lecture", "Works at/with": "정림건축문화재단", "Title": "정림건축문화재단 새싹꿈 예비교사", "URL": "https://www.instagram.com/p/C4M3gS_LjXL/?img_index=3"}, {"Year": 2024, "Category": "Lecture", "Works at/with": "한양대학교", "Title": "한양대학교 건축대학 게스트 크리틱", "URL": NaN}, {"Year": 2024, "Category": "Graphic Design", "Works at/with": "국립국악원", "Title": "국립국악원 온라인전시 - 악학궤범", "URL": "https://archive.gugak.go.kr/portal/online/searchOnline"}, {"Year": 2024, "Category": "Lecture", "Works at/with": "정림건축문화재단", "Title": "정림건축문화재단 새싹꿈 주강사", "URL": "https://www.instagram.com/p/C7SxB_aSxWs/?img_index=1"}, {"Year": 2024, "Category": "Workshop", "Works at/with": "국립현대무용단", "Title": "2024 무용x기술 창작랩", "URL": "https://blog.naver.com/kncdc3472/223579286443"}, {"Year": 2024, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간미디어테크놀로지 세미나I", "URL": "https://docs.google.com/document/d/12IodYG5qzGHuF-G6hsqkpA9bhWv3BQlrjGQvtDWK3l8/edit?usp=sharing"}, {"Year": 2023, "Category": "Exhibition", "Works at/with": "한글타이포그라피학교", "Title": "전시히읗 제 11회 쓰임과 세움", "URL": "https://www.instagram.com/hiut_exhibition/"}, {"Year": 2023, "Category": "Exhibition", "Works at/with": "문화예술위원회 / 이용제", "Title": "대한민국 문학주간 『빛 속에서 이룰 수 없는 일은 얼마나 많았던가』", "URL": "https://www.arko.or.kr/content/5539"}, {"Year": 2023, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간과미디어II", "URL": "https://docs.google.com/document/d/1NHEFBMWWA78XTjt2fYuTTJXzTcUxCST4U__tzye5POg/edit?usp=sharing"}, {"Year": 2023, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간디자인 창업", "URL": "https://navy-boron-92b.notion.site/cf1b0dfae20c47638658361fac22add8?pvs=4"}, {"Year": 2023, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간디자인 스튜디오", "URL": "https://docs.google.com/document/d/1E06ElDTtkggJFFGgsfGqCd74tROM_Fy-V89vYA8HlUY/edit?usp=sharing"}, {"Year": 2023, "Category": "Lecture", "Works at/with": "거꾸로캠퍼스", "Title": "거꾸로 캠퍼스 V-lab 디자인 띵킹 & 디자인 만나기", "URL": "https://docs.google.com/document/d/1WqKxOYAPneC3MRtonj-KmVaso8wIPN7--wZWCFRw9ds/edit?usp=sharing"}, {"Year": 2023, "Category": "Workshop", "Works at/with": "거꾸로캠퍼스", "Title": "디자인 해커톤 <정치, 우리 좋아하는 것을 (같이) 좋아할 수 있도록>", "URL": "https://docs.google.com/document/d/1ZH_B-WNPDL5sMVU_JA3Jd5ylKhIklb-xskA_DhkId5E/edit?usp=sharing"}, {"Year": 2023, "Category": "Graphic Design", "Works at/with": "여주세종문화관광재단", "Title": "여주 도자기 축제 브랜딩", "URL": NaN}, {"Year": 2023, "Category": "Lecture", "Works at/with": "마포문화재단", "Title": "마포 꿈타래 엮기", "URL": "https://www.mfac.or.kr/localculture/archive_info.jsp"}, {"Year": 2023, "Category": "Workshop", "Works at/with": "KIID", "Title": "AIDIA (Asia Interior Design Institute Association) 2023 국제학생워크샵 튜터", "URL": "https://www.instagram.com/aidia_student_workshop_2023/"}, {"Year": 2023, "Category": "Comissioned Project", "Works at/with": "서울특별시", "Title": "서울은미술관 [공공미술 작가발굴을 위한 작품 공모] 당선", "URL": "https://youtu.be/fyzCzHhNf9E?si=tCnXuVgAQe5R-h-S&t=90"}, {"Year": 2023, "Category": "Graphic Design", "Works at/with": "성북문화재단", "Title": "문화도시 지정 발표 그래픽 디자인", "URL": NaN}, {"Year": 2023, "Category": "Prize", "Works at/with": "청주공예비엔날레", "Title": "청주공예비엔날레 공예도시랩 대상", "URL": "https://www.ccbcompetition.com/sub.php?code=31"}, {"Year": 2023, "Category": "Research", "Works at/with": "UVV", "Title": "FRAGILE CITY : 도시 기능적 공예 연구를 통한 어린이 친화적 도시에 대한 고찰", "URL": "https://docs.google.com/document/d/1n4ODnzSEMl0FeJ2_1Cb-1CXVn4ijun25FfgE2JZ-Aa8/edit?usp=sharing"}, {"Year": 2022, "Category": "Research", "Works at/with": "디자인진흥원", "Title": "사회적기업 BM개발 사업", "URL": NaN}, {"Year": 2022, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "공간과미디어II", "URL": "https://navy-boron-92b.notion.site/II-4401196c2372461aaf471435cbef167d?pvs=4"}, {"Year": 2022, "Category": "Graphic Design", "Works at/with": "OO은대학", "Title": "땡땡은대학 기업소개", "URL": NaN}, {"Year": 2022, "Category": "Graphic Design", "Works at/with": "국민대학교", "Title": "숨결 포스터", "URL": NaN}, {"Year": 2022, "Category": "Graphic Design", "Works at/with": "국민대학교", "Title": "국민대학교 유리공예과 브로셔", "URL": NaN}, {"Year": 2022, "Category": "Graphic Design", "Works at/with": "국립국악원", "Title": "국립국악원 무빙포스터", "URL": NaN}, {"Year": 2022, "Category": "Self Initiated Project", "Works at/with": "서울용산가족공원", "Title": "결혼식 : 부부전", "URL": NaN}, {"Year": 2022, "Category": "Workshop", "Works at/with": "주한독일문화원", "Title": "Design in Society", "URL": "https://www.instagram.com/p/CdaDhZEJNVS/"}, {"Year": 2022, "Category": "Guest Lecture", "Works at/with": "국민대학교", "Title": "국민대학교 공간과이슈", "URL": NaN}, {"Year": 2021, "Category": "Prize", "Works at/with": "한국부동산원", "Title": "대구 원도심 브랜드 공모전 대상", "URL": "https://www.imaeil.com/page/view/2021111817051310433"}, {"Year": 2021, "Category": "Career", "Works at/with": "서울디자인재단", "Title": "DDP 디자인 학교", "URL": NaN}, {"Year": 2021, "Category": "Career", "Works at/with": "리마크프레스", "Title": "홍건익 가옥", "URL": "https://www.instagram.com/seoul_honghouse/"}, {"Year": 2021, "Category": "Exhibition", "Works at/with": "도봉문화재단", "Title": "파고: 탈주선", "URL": "https://neolook.com/archives/20210824e"}, {"Year": 2021, "Category": "Graphic Design", "Works at/with": "서울문화재단", "Title": "감정서가", "URL": "https://vmspace.com/report/report_view.html?base_seq=MTY4Mw=="}, {"Year": 2021, "Category": "Graphic Design", "Works at/with": "리마크프레스", "Title": "어떤집", "URL": "https://www.wadiz.kr/web/campaign/detail/112331?srsltid=AfmBOoq7lRNUOJyAu-SdPtQzvDaxB3x3lOdUEypk6fk1LATZnNMukwTu"}, {"Year": 2020, "Category": "Career", "Works at/with": "우아한형제들", "Title": "브랜드 경험 디자이너", "URL": "https://www.woowahan.com/"}, {"Year": 2020, "Category": "Graphic Design", "Works at/with": "우아한형제들", "Title": "우아한 크리에이티브", "URL": "https://creative.woowahan.com/"}, {"Year": 2020, "Category": "Graphic Design", "Works at/with": "우아한형제들", "Title": "배달로봇 딜리", "URL": "https://www.youtube.com/watch?v=YmZJCKdVg1c"}, {"Year": 2020, "Category": "Comissioned Project", "Works at/with": "서울특별시", "Title": "코로나 19 서울 공공미술 100개의 아이디어", "URL": "https://seoulismuseum.kr/seoul/index.do;jsessionid=6C3E923215A200F320BF3E0299D9D8F8?content=%2Fseoul%2Fproject.do%3Fvol%3D44"}, {"Year": 2019, "Category": "Career", "Works at/with": "MIT Media Lab", "Title": "MIT Media Lab Poetic Justice Group", "URL": "https://www.media.mit.edu/groups/poetic-justice/overview/"}, {"Year": 2019, "Category": "Prize", "Works at/with": "Harvard GSD", "Title": "4th Annual MDes Project Research & Development Award", "URL": NaN}, {"Year": 2019, "Category": "Education", "Works at/with": "Harvard GSD", "Title": "Master in Design Stuides with distinction", "URL": "https://www.gsd.harvard.edu/2020/10/art-design-and-the-public-domain-publication-features-class-of-2019/"}, {"Year": 2019, "Category": "Guest Lecture", "Works at/with": "Harvard GSD", "Title": "Art, Design and the Public Domain - Pro-seminar", "URL": "https://www.gsd.harvard.edu/course/art-design-and-the-public-domain-proseminar-fall-2019/"}, {"Year": 2019, "Category": "Publication", "Works at/with": "Margaret Fletcher", "Title": "Visual Communication for Architects and Designers: Constructing the Persuasive Presentation", "URL": "https://books.google.co.kr/books?id=8cT2DwAAQBAJ&pg=PT59&lpg=PT59&dq=Visual+Communication+for+Architects+and+Designers:+Constructing+the+Persuasive+Presentation+jesung+lee&source=bl&ots=Dph0T8KsMM&sig=ACfU3U3iBUeroYKKNI8KisACV3ldgC1hFQ&hl=en&sa=X&ved=2ahUKEwjRjKyppbGDAxVMia8BHUxkAMgQ6AF6BAgFEAM#v=onepage&q=Visual%20Communication%20for%20Architects%20and%20Designers%3A%20Constructing%20the%20Persuasive%20Presentation%20jesung%20lee&f=false"}, {"Year": 2019, "Category": "Comissioned Project", "Works at/with": "the camp (FR)", "Title": "The Camp Hive", "URL": NaN}, {"Year": 2019, "Category": "Lecture", "Works at/with": "토담", "Title": "토담 공공미술 아티스트 토크", "URL": "https://www.facebook.com/events/185849822653712/?_rdr"}, {"Year": 2019, "Category": "Lecture", "Works at/with": "Harvard GSD", "Title": "Design Research Forum", "URL": "https://www.facebook.com/designresearchforum/photos/its-fridayfor-our-second-meet-of-the-year-je-sung-lee-mdes-adpd-19-will-talk-to-/2709448245732135/?_rdr"}, {"Year": 2018, "Category": "Publication", "Works at/with": "Harvard GSD", "Title": "Platform 11", "URL": "https://issuu.com/actar/docs/gsd_platform11"}, {"Year": 2018, "Category": "Residency", "Works at/with": "Tessellate Galllery", "Title": "Tessellate Galllery Artist in Residence Program", "URL": NaN}, {"Year": 2018, "Category": "Exhibition", "Works at/with": "Tessellate Galllery", "Title": "Breath Exchange", "URL": "https://www.instagram.com/p/BlVSyISlzFW7X1DDAiXRvKOgGQB3TKhp-NfLck0/?hl=en"}, {"Year": 2018, "Category": "Lecture", "Works at/with": "시사인", "Title": "글로벌 리더십 포럼", "URL": "https://forum.sisain.co.kr/2018.html"}, {"Year": 2018, "Category": "Exhibition", "Works at/with": "40 Kirkland Gallery", "Title": "Sugar Thief", "URL": "https://gsdkirklandgallery.squarespace.com/exhibitions/201811-sugar-thief"}, {"Year": 2018, "Category": "Prize", "Works at/with": "radcliffe institute of advanced study", "Title": "the Radcliffe Institute Public Art Competition", "URL": "https://www.gsd.harvard.edu/2018/05/isaac-stein-and-maggie-tsang-win-fourth-cycle-of-the-radcliffe-institute-public-art-competition/"}, {"Year": 2018, "Category": "Lecture", "Works at/with": "토담", "Title": "토담: 날 것 그대로에서 찾은 지혜 '을지로움'", "URL": NaN}, {"Year": 2017, "Category": "Education", "Works at/with": "Fulbright Foundation", "Title": "풀브라이트 장학 프로그램 수혜자", "URL": "https://design.kookmin.ac.kr/newnhot/people/1068682?pn=172"}, {"Year": 2017, "Category": "Lecture", "Works at/with": "국민대학교", "Title": "스타트업 입문하기", "URL": NaN}, {"Year": 2017, "Category": "Workshop", "Works at/with": "세운전자상가", "Title": "세운전자상가 입주민을 위한 전자상거래 워크샵", "URL": NaN}, {"Year": 2017, "Category": "Education", "Works at/with": "Boston University", "Title": "Boston University; Center for English Language & Orientation Programs", "URL": NaN}, {"Year": 2017, "Category": "Comissioned Project", "Works at/with": "서울특별시", "Title": "시민호텔", "URL": "https://issuu.com/jesunglee/docs/simin_hotel_art_proposal_small"}, {"Year": 2017, "Category": "Comissioned Project", "Works at/with": "서울특별시", "Title": "다시세운- 세운상가 사이니지 개선 프로젝트", "URL": NaN}, {"Year": 2016, "Category": "Research", "Works at/with": "KCDF", "Title": "공예작가 패키지 사용연구", "URL": NaN}, {"Year": 2016, "Category": "Media", "Works at/with": "사회적기업진흥원", "Title": "Innovation Talk, Zero Waste", "URL": NaN}, {"Year": 2016, "Category": "Workshop", "Works at/with": "마포문화재단", "Title": "마포 꿈타래 학교 지도만들기 워크샵", "URL": NaN}, {"Year": 2016, "Category": "Exhibition", "Works at/with": "DDP", "Title": "을지로 라이트웨이", "URL": NaN}, {"Year": 2016, "Category": "Comissioned Project", "Works at/with": "서울시 중구청", "Title": "길러리야", "URL": "https://m.siminilbo.co.kr/news/articleView.html?idxno=504523"}, {"Year": 2015, "Category": "Education", "Works at/with": "국민대학교", "Title": "국민대학교 실내디자인학과 심화전공", "URL": NaN}, {"Year": 2015, "Category": "Residency", "Works at/with": "\b서울시 중구청", "Title": "을지로 디자인 예술 프로젝트 레지던시", "URL": "https://euljirodesignart.modoo.at/?link=1z2ucz8s"}, {"Year": 2015, "Category": "Comissioned Project", "Works at/with": "\b중소기업벤처기업부", "Title": "창업선도대학 육성사업", "URL": NaN}, {"Year": 2015, "Category": "Media", "Works at/with": "\b국민대학교 웹진", "Title": "uniK 웹진:“I am Glass to meet you!?” [폐유리 업사이클링 그룹 영점영 이지성 대표 인터뷰]", "URL": "https://gsge.kookmin.ac.kr/board/story/11"}, {"Year": 2015, "Category": "Self Initiated Project", "Works at/with": "영점영", "Title": "을지로움", "URL": "https://issuu.com/jesunglee/docs/euljiroum"}, {"Year": 2015, "Category": "Workshop", "Works at/with": "서울시 중구청", "Title": "을지 달빛 유람", "URL": "https://parkhyunjean.tistory.com/entry/%EC%9D%84%EC%A7%80%EB%A1%9C-%EB%9D%BC%EC%9D%B4%ED%8A%B8%EC%9B%A8%EC%9D%B4-%EB%8B%AC%EB%B9%9B%EC%9C%A0%EB%9E%8C"}, {"Year": 2015, "Category": "Media", "Works at/with": "From A", "Title": "젊은 예술가 인터뷰", "URL": "https://froma.co/%ec%9d%84%ec%a7%80%eb%a1%9c-%ec%83%88%eb%a1%9c%ec%9a%b4-%eb%ac%b8%ed%99%94%ec%98%88%ec%88%a0-%ec%83%9d%ed%83%9c%ea%b3%84%eb%a5%bc-%eb%a7%8c%eb%93%a4%eb%8b%a4/"}, {"Year": 2015, "Category": "Comissioned Project", "Works at/with": "서울청년허브", "Title": "청년참", "URL": "https://www.facebook.com/story.php?story_fbid=877162162391967&id=398040613637460&_rdr"}, {"Year": 2014, "Category": "Comissioned Project", "Works at/with": "사회적기업진흥원", "Title": "사회적 기업가 육성사업", "URL": NaN}, {"Year": 2014, "Category": "Prize", "Works at/with": "국민대학교", "Title": "국민대학교 실내디자인학과 디자인 워크숍 SPOT 최우수상", "URL": NaN}, {"Year": 2014, "Category": "Prize", "Works at/with": "현대 NGV", "Title": "기아자동차 디자인 산학연구원 최우수연구원", "URL": NaN}, {"Year": 2014, "Category": "Publication", "Works at/with": "현대 NGV", "Title": "디지털 패러매트릭 기법을 활용한 차세대 A/B세그먼트 특화패턴 연구", "URL": "https://vimeo.com/199683398"}];
+
+        const CATEGORY_COLORS = {"Career": "#FF6F61", "Research": "#FFC154", "Lecture": "#F7D000", "Workshop": "#A3B800", "Graphic Design": "#6BA292", "Exhibition": "#1B85B8", "Comissioned Project": "#35667F", "Prize": "#58355E", "Self Initiated Project": "#D72638", "Guest Lecture": "#FF5700", "Education": "#FF9E80", "Publication": "#8E4B32", "Residency": "#F2E3C4", "Media": "#576C88"};
+
+        // Initialize SVG
+        const width = window.innerWidth;
+        const height = window.innerHeight - 50;
+
+        const svg = d3.select("#chart")
+            .append("svg")
+            .attr("width", width)
+            .attr("height", height);
+
+        const g = svg.append("g");
+
+        // Add zoom behavior
+        const zoom = d3.zoom()
+            .scaleExtent([0.5, 5])
+            .on("zoom", (event) => {
+                g.attr("transform", event.transform);
+            });
+
+        svg.call(zoom);
+
+        // Add year filter
+        const years = [...new Set(data.map(d => d.Year))].sort();
+        const yearFilter = d3.select("#chart")
+            .append("div")
+            .attr("class", "year-filter");
+
+        yearFilter.append("select")
+            .on("change", function() {
+                const selectedYear = this.value;
+                nodes
+                    .transition()
+                    .duration(300)
+                    .attr("opacity", d => selectedYear === "all" || d.Year.toString() === selectedYear ? 1 : 0.2);
+            })
+            .selectAll("option")
+            .data(["all", ...years])
+            .enter()
+            .append("option")
+            .text(d => d === "all" ? "All Years" : d);
+
+        const simulation = d3.forceSimulation(data)
+            .force("x", d3.forceX(window.innerWidth / 2).strength(0.05))
+            .force("y", d3.forceY((window.innerHeight - 50) / 2).strength(0.05))
+            .force("collision", d3.forceCollide(50))
+            .on("tick", ticked);
+
+        const nodes = g.selectAll("circle")
+            .data(data)
+            .enter()
+            .append("circle")
+            .attr("r", 20)
+            .attr("fill", d => CATEGORY_COLORS[d.Category] || "#ccc")
+            .attr("stroke", "#fff")
+            .attr("stroke-width", 1.5)
+            .on("click", function(event, d) {
+                if (d.URL) {
+                    window.open(d.URL, "_blank");
+                }
+            });
+
+        nodes.on("mouseover", function(event, d) {
+            const tooltip = d3.select("#tooltip");
+            tooltip.style("opacity", 1)
+                .html(`<strong>${d.Title}</strong><br>Year: ${d.Year}<br>Category: ${d.Category}<br>Works at/with: ${d["Works at/with"]}`)
+                .style("left", (event.pageX + 10) + "px")
+                .style("top", (event.pageY + 10) + "px");
+        }).on("mouseout", function() {
+            d3.select("#tooltip").style("opacity", 0);
+        });
+
+        function ticked() {
+            nodes.attr("cx", d => d.x).attr("cy", d => d.y);
+        }
+
+        function sortNodes(by) {
+            console.log(`Sorting nodes by: ${by}`);
+            let centerX = window.innerWidth / 2;
+            let centerY = (window.innerHeight - 50) / 2;
+
+            if (by === "Year") {
+                // Scale years to the width of the chart
+                const xScale = d3.scaleLinear()
+                    .domain(d3.extent(data, d => d.Year)) // Minimum and maximum year
+                    .range([centerX - 300, centerX + 300]); // Spread nodes across the center
+
+                simulation.force("x", d3.forceX(d => xScale(d.Year)).strength(0.1))
+                          .force("y", d3.forceY(centerY).strength(0.05))
+                          .alpha(1)
+                          .restart();
+            } else if (by === "Category") {
+                const categories = Object.keys(CATEGORY_COLORS);
+                simulation.force("x", d3.forceX(d => centerX + (categories.indexOf(d.Category) - categories.length / 2) * 100).strength(0.1))
+                          .force("y", d3.forceY(centerY).strength(0.05))
+                          .alpha(1)
+                          .restart();
+            }
+        }
+
+        function resetLayout() {
+            simulation.force("x", d3.forceX(window.innerWidth / 2).strength(0.05))
+                      .force("y", d3.forceY((window.innerHeight - 50) / 2).strength(0.05))
+                      .alpha(1)
+                      .restart();
+        }
+
+        function createLegend() {
+            const legend = d3.select(".legend");
+            Object.entries(CATEGORY_COLORS).forEach(([category, color]) => {
+                const item = legend.append("div").attr("class", "legend-item");
+                item.append("div").attr("class", "legend-color").style("background-color", color);
+                item.append("span").text(category);
+            });
+        }
+
+        createLegend();
+    </script>
+</body>
+</html>
